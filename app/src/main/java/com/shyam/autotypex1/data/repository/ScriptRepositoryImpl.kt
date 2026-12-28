@@ -5,13 +5,11 @@ import com.shyam.autotypex1.data.local.room.ScriptEntity
 import com.shyam.autotypex1.domain.model.Script
 import com.shyam.autotypex1.domain.repository.ScriptRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Implementation of [ScriptRepository] backed by Room database.
- */
 @Singleton
 class ScriptRepositoryImpl @Inject constructor(
     private val scriptDao: ScriptDao
@@ -45,4 +43,21 @@ class ScriptRepositoryImpl @Inject constructor(
 
     override suspend fun clearSelection() =
         scriptDao.clearSelection()
-}
+
+    override suspend fun importFromLines(lines: List<String>): Int {
+        val nonEmpty = lines.filter { it.isNotBlank() }
+        nonEmpty.forEachIndexed { i, line ->
+            val script = Script(
+                id = 0,
+                title = "Task ${i + 1}",
+                content = line,
+                lastUpdated = System.currentTimeMillis()
+            )
+            scriptDao.insert(ScriptEntity.fromDomain(script))
+        }
+        return nonEmpty.size
+    }
+
+    override suspend fun getScriptCount(): Int =
+        scriptDao.getAll().first().size
+}   
