@@ -1,5 +1,8 @@
 package com.shyam.autotypex1.presentation.scripts
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +63,30 @@ fun ScriptsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    val fileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+            try {
+                val lines = context.contentResolver
+                    .openInputStream(uri)!!
+                    .bufferedReader()
+                    .readLines()
+                    .filter { it.isNotBlank() }
+
+                if (lines.isEmpty()) {
+                    snackbarHostState.showSnackbar("File khali hai")
+                } else {
+                    viewModel.onEvent(ScriptsUiEvent.OnImportTxt(lines))
+                }
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar("Error: ${e.message}")
+            }
+        }
+    }
 
     LaunchedEffect(state.error) {
         state.error?.let {
@@ -81,15 +111,35 @@ fun ScriptsScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { onNavigateToEditor(null) },
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = "New Script",
-                    modifier = Modifier.size(28.dp)
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                FloatingActionButton(
+                    onClick = {
+                        val intent =
+                            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "text/plain"
+                            }
+                        fileLauncher.launch(intent)
+                    },
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        Icons.Default.FolderOpen,
+                        contentDescription = "Import TXT",
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                FloatingActionButton(
+                    onClick = { onNavigateToEditor(null) },
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = "New Script",
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -99,32 +149,43 @@ fun ScriptsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment =
+                    Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(32.dp),
+                    strokeWidth = 3.dp
+                )
             }
         } else if (state.scripts.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment =
+                    Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Icon(
                     Icons.Default.Code,
                     contentDescription = null,
                     modifier = Modifier.size(72.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    tint = MaterialTheme.colorScheme
+                        .onSurfaceVariant.copy(alpha = 0.5f)
                 )
                 Spacer(Modifier.height(16.dp))
-                Text("No scripts yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "No scripts yet",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Tap + to create your first script",
+                    "Tap + to create or Import TXT",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant
                 )
             }
         } else {
@@ -133,72 +194,154 @@ fun ScriptsScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(10.dp)
             ) {
                 item { Spacer(Modifier.height(4.dp)) }
-                items(state.scripts, key = { it.id }) { script ->
+                items(
+                    state.scripts,
+                    key = { it.id }
+                ) { script ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (script.isSelected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
+                            containerColor =
+                                if (script.isSelected)
+                                    MaterialTheme.colorScheme
+                                        .primaryContainer
+                                else
+                                    MaterialTheme.colorScheme
+                                        .surfaceVariant
                         ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = if (script.isSelected) 4.dp else 0.dp)
+                        elevation = CardDefaults.cardElevation(
+                            defaultElevation =
+                                if (script.isSelected)
+                                    4.dp else 0.dp
+                        )
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { viewModel.onEvent(ScriptsUiEvent.OnSelect(script.id)) }
+                                .clickable {
+                                    viewModel.onEvent(
+                                        ScriptsUiEvent
+                                            .OnSelect(
+                                                script.id
+                                            )
+                                    )
+                                }
                                 .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment =
+                                Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(
+                                modifier =
+                                    Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    verticalAlignment =
+                                        Alignment
+                                            .CenterVertically
+                                ) {
                                     Text(
                                         script.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .titleSmall,
+                                        fontWeight =
+                                            FontWeight.Bold
                                     )
                                     if (script.isSelected) {
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(
+                                            Modifier
+                                                .width(8.dp)
+                                        )
                                         Icon(
-                                            Icons.Default.CheckCircle,
-                                            contentDescription = "Selected",
-                                            tint = ConnectedGreen,
-                                            modifier = Modifier.size(20.dp)
+                                            Icons
+                                                .Default
+                                                .CheckCircle,
+                                            contentDescription =
+                                                "Selected",
+                                            tint =
+                                                ConnectedGreen,
+                                            modifier =
+                                                Modifier
+                                                    .size(20.dp)
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    script.content.take(120).replace("\n", " "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                Spacer(
+                                    Modifier.height(4.dp)
                                 )
-                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    script.content
+                                        .take(120)
+                                        .replace("\n", " "),
+                                    style =
+                                        MaterialTheme
+                                            .typography
+                                            .bodySmall,
+                                    color =
+                                        MaterialTheme.colorScheme
+                                            .onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow =
+                                        TextOverflow.Ellipsis
+                                )
+                                Spacer(
+                                    Modifier.height(4.dp)
+                                )
                                 Text(
                                     "${script.characterCount} chars • ${script.lineCount} lines",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                    style =
+                                        MaterialTheme
+                                            .typography
+                                            .labelSmall,
+                                    fontWeight =
+                                        FontWeight.SemiBold,
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant
+                                            .copy(
+                                                alpha = 0.8f
+                                            )
                                 )
                             }
-                            IconButton(onClick = { onNavigateToEditor(script.id) }) {
+                            IconButton(
+                                onClick = {
+                                    onNavigateToEditor(
+                                        script.id
+                                    )
+                                }
+                            ) {
                                 Icon(
                                     Icons.Default.Edit,
-                                    contentDescription = "Edit",
-                                    modifier = Modifier.size(24.dp)
+                                    contentDescription =
+                                        "Edit",
+                                    modifier =
+                                        Modifier.size(24.dp)
                                 )
                             }
-                            IconButton(onClick = { viewModel.onEvent(ScriptsUiEvent.OnDelete(script.id)) }) {
+                            IconButton(
+                                onClick = {
+                                    viewModel.onEvent(
+                                        ScriptsUiEvent
+                                            .OnDelete(
+                                                script.id
+                                            )
+                                    )
+                                }
+                            ) {
                                 Icon(
                                     Icons.Default.Delete,
-                                    contentDescription = "Delete",
+                                    contentDescription =
+                                        "Delete",
                                     tint = ErrorRed,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier =
+                                        Modifier.size(24.dp)
                                 )
                             }
                         }
@@ -208,4 +351,4 @@ fun ScriptsScreen(
             }
         }
     }
-}
+}   
