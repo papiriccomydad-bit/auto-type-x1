@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,7 +41,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,180 +65,316 @@ fun ScriptsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    var importError by remember { mutableStateOf<String?>(null) }
 
-    val fileLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val uri = result.data?.data ?: return@rememberLauncherForActivityResult
-            try {
-                val lines = context.contentResolver
-                    .openInputStream(uri)!!
-                    .bufferedReader()
-                    .readLines()
-                    .filter { it.isNotBlank() }
-
-                if (lines.isEmpty()) {
-                    snackbarHostState.showSnackbar("File khali hai")
-                } else {
-                    viewModel.onEvent(ScriptsUiEvent.OnImportTxt(lines))
+    val fileLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts
+                .StartActivityForResult()
+        ) { result ->
+            if (result.resultCode ==
+                android.app.Activity.RESULT_OK
+            ) {
+                val uri = result.data?.data
+                    ?: return@rememberLauncherForActivityResult
+                try {
+                    val lines = context
+                        .contentResolver
+                        .openInputStream(uri)!!
+                        .bufferedReader()
+                        .readLines()
+                        .filter {
+                            it.isNotBlank()
+                        }
+                    if (lines.isEmpty()) {
+                        importError =
+                            "File khali hai"
+                    } else {
+                        viewModel.onEvent(
+                            ScriptsUiEvent
+                                .OnImportTxt(lines)
+                        )
+                    }
+                } catch (e: Exception) {
+                    importError =
+                        "Error: ${e.message}"
                 }
-            } catch (e: Exception) {
-                snackbarHostState.showSnackbar("Error: ${e.message}")
             }
         }
-    }
 
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbarHostState.showSnackbar(it)
-            viewModel.onEvent(ScriptsUiEvent.OnDismissError)
+            viewModel.onEvent(
+                ScriptsUiEvent.OnDismissError
+            )
+        }
+    }
+
+    LaunchedEffect(importError) {
+        importError?.let {
+            snackbarHostState.showSnackbar(it)
+            importError = null
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Scripts", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        "Scripts",
+                        fontWeight =
+                            FontWeight.Bold
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack
+                    ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.size(28.dp)
+                            Icons.AutoMirrored
+                                .Filled
+                                .ArrowBack,
+                            contentDescription =
+                                "Back",
+                            modifier =
+                                Modifier
+                                    .size(28.dp)
                         )
                     }
                 }
             )
         },
         floatingActionButton = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment =
+                    Alignment
+                        .CenterHorizontally
+            ) {
                 FloatingActionButton(
                     onClick = {
                         val intent =
-                            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "text/plain"
-                            }
-                        fileLauncher.launch(intent)
+                            Intent(
+                                Intent
+                                    .ACTION_OPEN_DOCUMENT
+                            )
+                                .apply {
+                                    addCategory(
+                                        Intent
+                                            .CATEGORY_OPENABLE
+                                    )
+                                    type =
+                                        "text/plain"
+                                }
+                        fileLauncher
+                            .launch(intent)
                     },
-                    shape = RoundedCornerShape(16.dp)
+                    shape =
+                        RoundedCornerShape(
+                            16.dp
+                        )
                 ) {
                     Icon(
-                        Icons.Default.FolderOpen,
-                        contentDescription = "Import TXT",
-                        modifier = Modifier.size(28.dp)
+                        Icons.Default
+                            .FolderOpen,
+                        contentDescription =
+                            "Import TXT",
+                        modifier =
+                            Modifier
+                                .size(28.dp)
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(
+                    Modifier
+                        .height(12.dp)
+                )
                 FloatingActionButton(
-                    onClick = { onNavigateToEditor(null) },
-                    shape = RoundedCornerShape(16.dp)
+                    onClick = {
+                        onNavigateToEditor(null)
+                    },
+                    shape =
+                        RoundedCornerShape(
+                            16.dp
+                        )
                 ) {
                     Icon(
                         Icons.Default.Add,
-                        contentDescription = "New Script",
-                        modifier = Modifier.size(28.dp)
+                        contentDescription =
+                            "New Script",
+                        modifier =
+                            Modifier
+                                .size(28.dp)
                     )
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = {
+            SnackbarHost(
+                snackbarHostState
+            )
+        }
     ) { padding ->
         if (state.isLoading) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 horizontalAlignment =
-                    Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    Alignment
+                        .CenterHorizontally,
+                verticalArrangement =
+                    Arrangement.Center
             ) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(32.dp),
+                    modifier =
+                        Modifier.size(32.dp),
                     strokeWidth = 3.dp
                 )
             }
         } else if (state.scripts.isEmpty()) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 horizontalAlignment =
-                    Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    Alignment
+                        .CenterHorizontally,
+                verticalArrangement =
+                    Arrangement.Center
             ) {
                 Icon(
                     Icons.Default.Code,
                     contentDescription = null,
-                    modifier = Modifier.size(72.dp),
-                    tint = MaterialTheme.colorScheme
-                        .onSurfaceVariant.copy(alpha = 0.5f)
+                    modifier =
+                        Modifier.size(72.dp),
+                    tint =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant
+                            .copy(
+                                alpha = 0.5f
+                            )
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(
+                    Modifier
+                        .height(16.dp)
+                )
                 Text(
                     "No scripts yet",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    style =
+                        MaterialTheme
+                            .typography
+                            .titleMedium,
+                    fontWeight =
+                        FontWeight.Bold
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(
+                    Modifier
+                        .height(4.dp)
+                )
                 Text(
                     "Tap + to create or Import TXT",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodyMedium,
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant
                 )
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(
+                            horizontal = 8.dp
+                        ),
                 verticalArrangement =
-                    Arrangement.spacedBy(10.dp)
+                    Arrangement
+                        .spacedBy(10.dp)
             ) {
-                item { Spacer(Modifier.height(4.dp)) }
+                item {
+                    Spacer(
+                        Modifier
+                            .height(4.dp)
+                    )
+                }
                 items(
                     state.scripts,
                     key = { it.id }
                 ) { script ->
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor =
-                                if (script.isSelected)
-                                    MaterialTheme.colorScheme
-                                        .primaryContainer
-                                else
-                                    MaterialTheme.colorScheme
-                                        .surfaceVariant
-                        ),
-                        elevation = CardDefaults.cardElevation(
-                            defaultElevation =
-                                if (script.isSelected)
-                                    4.dp else 0.dp
-                        )
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(),
+                        shape =
+                            RoundedCornerShape(
+                                16.dp
+                            ),
+                        colors =
+                            CardDefaults
+                                .cardColors(
+                                    containerColor =
+                                        if
+                                            (script
+                                                .isSelected
+                                            )
+                                            MaterialTheme
+                                                .colorScheme
+                                                .primaryContainer
+                                        else
+                                            MaterialTheme
+                                                .colorScheme
+                                                .surfaceVariant
+                                ),
+                        elevation =
+                            CardDefaults
+                                .cardElevation(
+                                    defaultElevation =
+                                        if
+                                            (script
+                                                .isSelected
+                                            )
+                                            4.dp
+                                        else
+                                            0.dp
+                                )
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.onEvent(
-                                        ScriptsUiEvent
-                                            .OnSelect(
-                                                script.id
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel
+                                            .onEvent(
+                                                ScriptsUiEvent
+                                                    .OnSelect
+                                                    (
+                                                        script
+                                                            .id
+                                                    )
                                             )
-                                    )
-                                }
-                                .padding(16.dp),
+                                    }
+                                    .padding(
+                                        16.dp
+                                    ),
                             verticalAlignment =
-                                Alignment.CenterVertically
+                                Alignment
+                                    .CenterVertically
                         ) {
                             Column(
                                 modifier =
-                                    Modifier.weight(1f)
+                                    Modifier
+                                        .weight(
+                                            1f
+                                        )
                             ) {
                                 Row(
                                     verticalAlignment =
@@ -245,18 +382,24 @@ fun ScriptsScreen(
                                             .CenterVertically
                                 ) {
                                     Text(
-                                        script.name,
+                                        script
+                                            .name,
                                         style =
                                             MaterialTheme
                                                 .typography
                                                 .titleSmall,
                                         fontWeight =
-                                            FontWeight.Bold
+                                            FontWeight
+                                                .Bold
                                     )
-                                    if (script.isSelected) {
+                                    if (script
+                                            .isSelected
+                                    ) {
                                         Spacer(
                                             Modifier
-                                                .width(8.dp)
+                                                .width(
+                                                    8.dp
+                                                )
                                         )
                                         Icon(
                                             Icons
@@ -268,30 +411,46 @@ fun ScriptsScreen(
                                                 ConnectedGreen,
                                             modifier =
                                                 Modifier
-                                                    .size(20.dp)
+                                                    .size(
+                                                        20.dp
+                                                    )
                                         )
                                     }
                                 }
                                 Spacer(
-                                    Modifier.height(4.dp)
+                                    Modifier
+                                        .height(
+                                            4.dp
+                                        )
                                 )
                                 Text(
-                                    script.content
-                                        .take(120)
-                                        .replace("\n", " "),
+                                    script
+                                        .content
+                                        .take(
+                                            120
+                                        )
+                                        .replace(
+                                            "\n",
+                                            " "
+                                        ),
                                     style =
                                         MaterialTheme
                                             .typography
                                             .bodySmall,
                                     color =
-                                        MaterialTheme.colorScheme
+                                        MaterialTheme
+                                            .colorScheme
                                             .onSurfaceVariant,
                                     maxLines = 2,
                                     overflow =
-                                        TextOverflow.Ellipsis
+                                        TextOverflow
+                                            .Ellipsis
                                 )
                                 Spacer(
-                                    Modifier.height(4.dp)
+                                    Modifier
+                                        .height(
+                                            4.dp
+                                        )
                                 )
                                 Text(
                                     "${script.characterCount} chars • ${script.lineCount} lines",
@@ -300,54 +459,75 @@ fun ScriptsScreen(
                                             .typography
                                             .labelSmall,
                                     fontWeight =
-                                        FontWeight.SemiBold,
+                                        FontWeight
+                                            .SemiBold,
                                     color =
                                         MaterialTheme
                                             .colorScheme
                                             .onSurfaceVariant
                                             .copy(
-                                                alpha = 0.8f
+                                                alpha =
+                                                    0.8f
                                             )
                                 )
                             }
                             IconButton(
                                 onClick = {
-                                    onNavigateToEditor(
-                                        script.id
-                                    )
+                                    onNavigateToEditor
+                                        (
+                                            script.id
+                                        )
                                 }
                             ) {
                                 Icon(
-                                    Icons.Default.Edit,
+                                    Icons
+                                        .Default
+                                        .Edit,
                                     contentDescription =
                                         "Edit",
                                     modifier =
-                                        Modifier.size(24.dp)
+                                        Modifier
+                                            .size(
+                                                24.dp
+                                            )
                                 )
                             }
                             IconButton(
                                 onClick = {
-                                    viewModel.onEvent(
-                                        ScriptsUiEvent
-                                            .OnDelete(
-                                                script.id
-                                            )
-                                    )
+                                    viewModel
+                                        .onEvent(
+                                            ScriptsUiEvent
+                                                .OnDelete
+                                                (
+                                                    script
+                                                        .id
+                                                )
+                                        )
                                 }
                             ) {
                                 Icon(
-                                    Icons.Default.Delete,
+                                    Icons
+                                        .Default
+                                        .Delete,
                                     contentDescription =
                                         "Delete",
                                     tint = ErrorRed,
                                     modifier =
-                                        Modifier.size(24.dp)
+                                        Modifier
+                                            .size(
+                                                24.dp
+                                            )
                                 )
                             }
                         }
                     }
                 }
-                item { Spacer(Modifier.height(80.dp)) }
+                item {
+                    Spacer(
+                        Modifier
+                            .height(80.dp)
+                    )
+                }
             }
         }
     }
