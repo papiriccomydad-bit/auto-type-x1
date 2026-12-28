@@ -227,8 +227,8 @@ class DefaultHumanTypingEngine : HumanTypingEngine {
         val holdDuration = random.nextLong(MIN_KEY_HOLD_MS, MAX_KEY_HOLD_MS)
 
         if (isShifted) {
-            val leadDelay = random.nextLong(8L, 20L)
-            val trailDelay = random.nextLong(8L, 16L)
+            val leadDelay = random.nextLong(30L, 60L)
+            val trailDelay = random.nextLong(20L, 50L)
 
             // Shift pressed
             yield(TimedKeyEvent(interKeyDelay, KeyAction.ModifierDown(ModifierKey.SHIFT)))
@@ -261,7 +261,7 @@ class DefaultHumanTypingEngine : HumanTypingEngine {
     companion object {
         const val MIN_KEY_DELAY_MS = 8L
         const val MAX_KEY_DELAY_MS = 4000L
-        const val MIN_KEY_HOLD_MS = 15L
-        const val MAX_KEY_HOLD_MS = 35L
+        const val MIN_KEY_HOLD_MS = 80L
+        const val MAX_KEY_HOLD_MS = 200L
     }
 }
