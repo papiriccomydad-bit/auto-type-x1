@@ -49,9 +49,8 @@ class ScriptRepositoryImpl @Inject constructor(
         nonEmpty.forEachIndexed { i, line ->
             val script = Script(
                 id = 0,
-                title = "Task ${i + 1}",
-                content = line,
-                lastUpdated = System.currentTimeMillis()
+                name = "Task ${i + 1}",
+                content = line
             )
             scriptDao.insert(ScriptEntity.fromDomain(script))
         }
