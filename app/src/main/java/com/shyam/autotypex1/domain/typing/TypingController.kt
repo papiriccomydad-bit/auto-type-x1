@@ -1,6 +1,7 @@
 package com.shyam.autotypex1.domain.typing
 
 import com.shyam.autotypex1.domain.repository.BluetoothRepository
+import com.shyam.autotypex1.domain.repository.ScriptRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -20,14 +21,19 @@ import kotlinx.coroutines.withContext
 class TypingController(
     private val engine: HumanTypingEngine,
     private val bluetoothRepository: BluetoothRepository,
+    private val scriptRepository: ScriptRepository,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
 
-    private val _typingState = MutableStateFlow<TypingState>(TypingState.Idle)
-    val typingState: StateFlow<TypingState> = _typingState.asStateFlow()
+    private val _typingState =
+        MutableStateFlow<TypingState>(TypingState.Idle)
+    val typingState: StateFlow<TypingState> =
+        _typingState.asStateFlow()
 
-    private val _progress = MutableStateFlow(TypingProgress())
-    val progress: StateFlow<TypingProgress> = _progress.asStateFlow()
+    private val _progress =
+        MutableStateFlow(TypingProgress())
+    val progress: StateFlow<TypingProgress> =
+        _progress.asStateFlow()
 
     private val mutex = Mutex()
     private var activeJob: Job? = null
@@ -40,21 +46,24 @@ class TypingController(
     private var totalPausedMs = 0L
 
     fun isCurrentlyPaused(): Boolean =
-        isPaused || _typingState.value is TypingState.Paused
+        isPaused ||
+        _typingState.value is TypingState.Paused
 
     suspend fun startTyping(
         script: String,
         profile: TypingProfile = TypingProfile.NORMAL,
         seed: Long? = null,
         scope: CoroutineScope,
-        onComplete: (Int, Long) -> Unit = { _, _ -> }
+        nextScriptId: Long? = null
     ): Result<Unit> = mutex.withLock {
         when (_typingState.value) {
             is TypingState.Typing,
             is TypingState.Preparing,
             is TypingState.Paused -> {
                 return Result.failure(
-                    IllegalStateException("A typing session is already active")
+                    IllegalStateException(
+                        "A typing session is already active"
+                    )
                 )
             }
             else -> Unit
@@ -62,16 +71,23 @@ class TypingController(
 
         if (!bluetoothRepository.isConnected()) {
             _typingState.value =
-                TypingState.Failed(TypingFailure.NoHidConnection)
+                TypingState.Failed(
+                    TypingFailure.NoHidConnection
+                )
             return Result.failure(
-                IllegalStateException("No active HID connection")
+                IllegalStateException(
+                    "No active HID connection"
+                )
             )
         }
 
-        val validation = CharacterValidator.validate(script)
+        val validation =
+            CharacterValidator.validate(script)
         if (validation.sanitizedScript.isEmpty()) {
             _typingState.value =
-                TypingState.Failed(TypingFailure.ScriptEmpty)
+                TypingState.Failed(
+                    TypingFailure.ScriptEmpty
+                )
             return Result.failure(
                 IllegalArgumentException(
                     "Script contains no supported characters"
@@ -90,9 +106,11 @@ class TypingController(
             )
 
         activeJob = scope.launch(dispatcher) {
-            val random = seed?.let { SeededTypingRandom(it) }
-                ?: DefaultTypingRandom()
-            val events = engine.generate(script, profile, random)
+            val random = seed?.let {
+                SeededTypingRandom(it)
+            } ?: DefaultTypingRandom()
+            val events =
+                engine.generate(script, profile, random)
             val totalEvents = events.size
             val totalChars =
                 validation.sanitizedScript.length
@@ -155,7 +173,9 @@ class TypingController(
                                 .sendKeyDown(action.char)
                         }
                         is KeyAction.KeyUp -> {
-                            heldKeys.remove(action.char)
+                            heldKeys.remove(
+                                action.char
+                            )
                             bluetoothRepository
                                 .sendKeyUp()
                         }
@@ -183,7 +203,8 @@ class TypingController(
                                 Result.success(true)
                             } else {
                                 Result.failure(
-                                    down.exceptionOrNull()
+                                    down
+                                        .exceptionOrNull()
                                         ?: up
                                             .exceptionOrNull()
                                         ?: Exception(
@@ -266,9 +287,13 @@ class TypingController(
                         totalElapsed
                     )
 
-                // ===== NEW: Fire onComplete callback =====
-                onComplete(totalChars, totalElapsed)
-                // ===== END NEW =====
+                if (nextScriptId != null) {
+                    delay(2000)
+                    scriptRepository
+                        .selectScript(
+                            nextScriptId
+                        )
+                }
 
             } catch (e: CancellationException) {
                 _typingState.value =
@@ -279,10 +304,11 @@ class TypingController(
             } catch (e: Exception) {
                 _typingState.value =
                     TypingState.Failed(
-                        TypingFailure.InvalidState(
-                            e.message
-                                ?: "Unexpected typing error"
-                        ),
+                        TypingFailure
+                            .InvalidState(
+                                e.message
+                                    ?: "Unexpected error"
+                            ),
                         _progress.value
                     )
             } finally {
@@ -297,67 +323,72 @@ class TypingController(
         return Result.success(Unit)
     }
 
-    suspend fun pauseTyping() = mutex.withLock {
-        if (_typingState.value
-                is TypingState.Typing ||
-            _typingState.value
-                is TypingState.Preparing
-        ) {
-            isPaused = true
-            pauseStartTimestamp =
-                System.currentTimeMillis()
+    suspend fun pauseTyping() =
+        mutex.withLock {
+            if (_typingState.value
+                    is TypingState.Typing ||
+                _typingState.value
+                    is TypingState.Preparing
+            ) {
+                isPaused = true
+                pauseStartTimestamp =
+                    System.currentTimeMillis()
+                heldKeys.clear()
+                bluetoothRepository
+                    .releaseAllKeys()
+                _typingState.value =
+                    TypingState.Paused(
+                        _progress.value
+                    )
+            }
+        }
+
+    suspend fun resumeTyping() =
+        mutex.withLock {
+            if (isPaused ||
+                _typingState.value
+                    is TypingState.Paused
+            ) {
+                isPaused = false
+                if (pauseStartTimestamp > 0L) {
+                    totalPausedMs +=
+                        (System.currentTimeMillis()
+                                - pauseStartTimestamp)
+                    pauseStartTimestamp = 0L
+                }
+                _typingState.value =
+                    TypingState.Typing(
+                        _progress.value
+                    )
+            }
+        }
+
+    suspend fun stopTyping() =
+        mutex.withLock {
+            isPaused = false
+            pauseStartTimestamp = 0L
+            totalPausedMs = 0L
+            val job = activeJob
+            activeJob = null
+            if (job != null &&
+                job.isActive
+            ) {
+                _typingState.value =
+                    TypingState.Cancelling
+                job.cancel()
+                try {
+                    job.join()
+                } catch (_: Exception) {
+                }
+            }
             heldKeys.clear()
             bluetoothRepository
                 .releaseAllKeys()
+            _progress.value =
+                TypingProgress()
             _typingState.value =
-                TypingState.Paused(
-                    _progress.value
-                )
+                TypingState.Idle
         }
-    }
-
-    suspend fun resumeTyping() = mutex.withLock {
-        if (isPaused ||
-            _typingState.value
-                is TypingState.Paused
-        ) {
-            isPaused = false
-            if (pauseStartTimestamp > 0L) {
-                totalPausedMs +=
-                    (System.currentTimeMillis()
-                            - pauseStartTimestamp)
-                pauseStartTimestamp = 0L
-            }
-            _typingState.value =
-                TypingState.Typing(
-                    _progress.value
-                )
-        }
-    }
-
-    suspend fun stopTyping() = mutex.withLock {
-        isPaused = false
-        pauseStartTimestamp = 0L
-        totalPausedMs = 0L
-        val job = activeJob
-        activeJob = null
-        if (job != null && job.isActive) {
-            _typingState.value =
-                TypingState.Cancelling
-            job.cancel()
-            try {
-                job.join()
-            } catch (_: Exception) {
-            }
-        }
-        heldKeys.clear()
-        bluetoothRepository
-            .releaseAllKeys()
-        _progress.value =
-            TypingProgress()
-        _typingState.value =
-            TypingState.Idle
-    }
 
     fun reset() {
         _typingState.value =
