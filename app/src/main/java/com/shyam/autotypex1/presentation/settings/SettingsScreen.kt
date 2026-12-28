@@ -22,15 +22,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
@@ -39,6 +44,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -49,12 +55,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shyam.autotypex1.domain.model.ScriptQueue
 import com.shyam.autotypex1.domain.model.ThemeMode
 import com.shyam.autotypex1.domain.typing.TypingProfile
 
@@ -178,7 +186,6 @@ fun SettingsScreen(
                 icon = Icons.Default.Build
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Timing Jitter
                     SliderSettingRow(
                         label = "Timing Jitter",
                         badgeValue = "${profile.jitterPercent}%",
@@ -187,7 +194,6 @@ fun SettingsScreen(
                         onValueChange = { viewModel.onEvent(SettingsUiEvent.OnJitterChange(it.toInt())) }
                     )
 
-                    // Typo Probability
                     SliderSettingRow(
                         label = "Typo & Correction Rate",
                         badgeValue = "${(profile.typoProbability * 100).toInt()}%",
@@ -196,7 +202,6 @@ fun SettingsScreen(
                         onValueChange = { viewModel.onEvent(SettingsUiEvent.OnTypoProbabilityChange(it.toDouble())) }
                     )
 
-                    // Word Boundary Delay
                     SliderSettingRow(
                         label = "Word Boundary Delay",
                         badgeValue = "${profile.wordDelayMs} ms",
@@ -205,7 +210,6 @@ fun SettingsScreen(
                         onValueChange = { viewModel.onEvent(SettingsUiEvent.OnWordDelayChange(it.toLong())) }
                     )
 
-                    // Punctuation Multiplier
                     val formattedMult = (Math.round(profile.punctuationDelayMultiplier * 10.0) / 10.0).toString()
                     SliderSettingRow(
                         label = "Punctuation Delay Multiplier",
@@ -215,7 +219,6 @@ fun SettingsScreen(
                         onValueChange = { viewModel.onEvent(SettingsUiEvent.OnPunctuationMultiplierChange(it.toDouble())) }
                     )
 
-                    // Thinking Pauses
                     SliderSettingRow(
                         label = "Thinking Pause Probability",
                         badgeValue = "${(profile.thinkingPauseProbability * 100).toInt()}%",
@@ -224,7 +227,6 @@ fun SettingsScreen(
                         onValueChange = { viewModel.onEvent(SettingsUiEvent.OnThinkingPauseChange(it.toDouble())) }
                     )
 
-                    // Burst Variation
                     SliderSettingRow(
                         label = "Burst Speed Variation",
                         badgeValue = "${(profile.burstVariation * 100).toInt()}%",
@@ -233,7 +235,6 @@ fun SettingsScreen(
                         onValueChange = { viewModel.onEvent(SettingsUiEvent.OnBurstVariationChange(it.toDouble())) }
                     )
 
-                    // Correction Pause Range
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -268,7 +269,20 @@ fun SettingsScreen(
                 }
             }
 
-            // ── Section 4: System Appearance & Theme Options ──
+            // ── Section 4: Script Queue (NEW) ──
+            SettingsCardSection(
+                title = "Script Queue",
+                icon = Icons.Default.PlaylistPlay
+            ) {
+                ScriptQueueSection(
+                    queue = state.queue,
+                    importCount = state.importCount,
+                    isImporting = state.isImporting,
+                    onEvent = viewModel::onEvent
+                )
+            }
+
+            // ── Section 5: Appearance & System Options ──
             SettingsCardSection(
                 title = "Appearance & System Options",
                 icon = Icons.Default.Palette
@@ -301,7 +315,7 @@ fun SettingsScreen(
                 }
             }
 
-            // ── Section 5: Reset All Settings Button ──
+            // ── Section 6: Reset ──
             OutlinedButton(
                 onClick = { viewModel.onEvent(SettingsUiEvent.OnResetToDefaults) },
                 modifier = Modifier
@@ -322,6 +336,123 @@ fun SettingsScreen(
         }
     }
 }
+
+// ── NEW: Script Queue Section ──
+@Composable
+private fun ScriptQueueSection(
+    queue: ScriptQueue,
+    importCount: Int,
+    isImporting: Boolean,
+    onEvent: (SettingsUiEvent) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (queue.total > 0) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Progress: ${queue.progress}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (queue.isRunning) {
+                    Text(
+                        if (queue.isPaused) "⏸ Paused" else "▶ Running",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (queue.isPaused) Color(0xFFFF9800) else Color(0xFF4CAF50)
+                    )
+                }
+            }
+            LinearProgressIndicator(
+                progress = {
+                    (queue.currentIndex.toFloat() / queue.total).coerceIn(0f, 1f)
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (importCount > 0) {
+            Text(
+                "Last import: $importCount scripts",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF4CAF50)
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "Auto Next Script",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Switch(
+                checked = queue.isAutoMode,
+                onCheckedChange = { onEvent(SettingsUiEvent.OnAutoNextToggle) }
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            FilterChip(
+                selected = !queue.isAutoMode,
+                onClick = { onEvent(SettingsUiEvent.OnManualMode) },
+                label = { Text("Manual") }
+            )
+            Spacer(Modifier.width(8.dp))
+            FilterChip(
+                selected = queue.isAutoMode,
+                onClick = { onEvent(SettingsUiEvent.OnAutomatedMode) },
+                label = { Text("Automated") }
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { onEvent(SettingsUiEvent.OnPause) },
+                enabled = queue.isRunning && !queue.isPaused,
+                modifier = Modifier.weight(1f)
+            ) { Text("⏸ Pause") }
+
+            Spacer(Modifier.width(8.dp))
+
+            Button(
+                onClick = { onEvent(SettingsUiEvent.OnResume) },
+                enabled = queue.isPaused,
+                modifier = Modifier.weight(1f)
+            ) { Text("▶ Resume") }
+
+            Spacer(Modifier.width(8.dp))
+
+            Button(
+                onClick = { onEvent(SettingsUiEvent.OnStop) },
+                enabled = queue.isRunning,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFF44336)
+                ),
+                modifier = Modifier.weight(1f)
+            ) { Text("⏹ Stop") }
+        }
+
+        if (!queue.isAutoMode && queue.isRunning && !queue.isComplete) {
+            Button(
+                onClick = { onEvent(SettingsUiEvent.OnNextScript) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Next Script → ${queue.progress}")
+            }
+        }
+    }
+}
+
+// ── Existing composables (same) ──
 
 @Composable
 private fun SettingsCardSection(
@@ -379,7 +510,7 @@ private fun ChoiceChipOption(
         ) {
             Text(
                 text = label,
-                fontWeight = FontWeight.Bold, // Bold text in system options & presets
+                fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
             )
         }
@@ -429,4 +560,4 @@ private fun SliderSettingRow(
             valueRange = valueRange
         )
     }
-}
+}   
