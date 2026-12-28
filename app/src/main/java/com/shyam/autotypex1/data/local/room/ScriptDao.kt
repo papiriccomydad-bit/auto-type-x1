@@ -8,9 +8,6 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/**
- * Data Access Object for Room scripts database.
- */
 @Dao
 interface ScriptDao {
 
@@ -29,16 +26,12 @@ interface ScriptDao {
     @Query("SELECT * FROM scripts WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): ScriptEntity?
 
-    @Query("SELECT * FROM scripts ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM scripts ORDER BY CAST(SUBSTR(name, 6) AS INTEGER) ASC")
     fun getAll(): Flow<List<ScriptEntity>>
 
     @Query("SELECT * FROM scripts WHERE isSelected = 1 LIMIT 1")
     fun getSelected(): Flow<ScriptEntity?>
 
-    /**
-     * Atomically selects a script: clears any previous selection and sets the new one.
-     * Annotated with @Transaction so partial state transitions are impossible.
-     */
     @Transaction
     suspend fun selectScript(id: Long) {
         clearSelection()
@@ -50,4 +43,4 @@ interface ScriptDao {
 
     @Query("UPDATE scripts SET isSelected = 1 WHERE id = :id")
     suspend fun markSelected(id: Long)
-}
+}   
